@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ルーレット</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    background: #1a1a2e;
+    font-family: 'Helvetica Neue', Arial, sans-serif;
+    color: #fff;
+    overflow: hidden;
+  }
+  h1 {
+    font-size: 2rem;
+    margin-bottom: 16px;
+    letter-spacing: 0.1em;
+  }
+  .roulette-container {
+    position: relative;
+    width: 70vmin;
+    height: 70vmin;
+    max-width: 600px;
+    max-height: 600px;
+    margin-bottom: 24px;
+  }
+  .pointer {
+    position: absolute;
+    top: -18px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 0;
+    height: 0;
+    border-left: 18px solid transparent;
+    border-right: 18px solid transparent;
+    border-top: 40px solid #ff2d55;
+    z-index: 10;
+    filter: drop-shadow(0 2px 6px rgba(255,45,85,0.6));
+  }
+  canvas {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    box-shadow: 0 0 40px rgba(255,255,255,0.1), 0 0 80px rgba(100,100,255,0.15);
+  }
+  .btn {
+    padding: 18px 70px;
+    font-size: 1.3rem;
+    font-weight: bold;
+    border: none;
+    border-radius: 50px;
+    cursor: pointer;
+    background: linear-gradient(135deg, #ff2d55, #ff6b81);
+    color: #fff;
+    letter-spacing: 0.15em;
+    transition: transform 0.15s, box-shadow 0.15s;
+    box-shadow: 0 4px 20px rgba(255,45,85,0.4);
+  }
+  .btn:hover { transform: scale(1.05); box-shadow: 0 6px 28px rgba(255,45,85,0.5); }
+  .btn:active { transform: scale(0.97); }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+  .result-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.7);
+    z-index: 100;
+    align-items: center;
+    justify-content: center;
+    backdrop-filter: blur(6px);
+  }
+  .result-overlay.show { display: flex; }
+  .result-box {
+    background: #16213e;
+    border-radius: 28px;
+    padding: 60px 80px;
+    text-align: center;
+    animation: popIn 0.4s ease;
+    box-shadow: 0 10px 60px rgba(0,0,0,0.5);
+    min-width: 320px;
+  }
+  .result-box .label { font-size: 1.4rem; opacity: 0.7; margin-bottom: 16px; }
+  .result-box .value { font-size: 5rem; font-weight: bold; margin-bottom: 32px; }
+  .result-box button {
+    padding: 16px 50px;
+    font-size: 1.2rem;
+    border: none;
+    border-radius: 50px;
+    cursor: pointer;
+    background: #ff2d55;
+    color: #fff;
+    font-weight: bold;
+    letter-spacing: 0.1em;
+  }
+  @keyframes popIn {
+    0% { transform: scale(0.7); opacity: 0; }
+    100% { transform: scale(1); opacity: 1; }
+  }
+</style>
+</head>
+<body>
+
+<h1>ROULETTE</h1>
+
+<div class="roulette-container">
+  <div class="pointer"></div>
+  <canvas id="wheel"></canvas>
+</div>
+
+<button class="btn" id="spinBtn" onclick="spin()">SPIN</button>
+
+<div class="result-overlay" id="resultOverlay">
+  <div class="result-box">
+    <div class="label">結果</div>
+    <div class="value" id="resultText"></div>
+    <button onclick="closeResult()">OK</button>
+  </div>
+</div>
+
+<script>
+const segments = [
+  { label: '円',    ratio: 40,   color: '#ff6b6b' },
+  { label: 'ウォン', ratio: 7.5,  color: '#4ecdc4' },
+  { label: 'ドル',   ratio: 2.5,  color: '#ffd93d' },
+  { label: '円',    ratio: 40,   color: '#ff8e8e' },
+  { label: 'ウォン', ratio: 7.5,  color: '#45b7aa' },
+  { label: 'ドル',   ratio: 2.5,  color: '#ffe066' },
+];
+
+const canvas = document.getElementById('wheel');
+const ctx = canvas.getContext('2d');
+
+let currentAngle = 0;
+let spinning = false;
+
+function getSize() {
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.getBoundingClientRect();
+  const size = Math.round(rect.width * dpr);
+  return { size, dpr };
+}
+
+function resizeCanvas() {
+  const { size } = getSize();
+  canvas.width = size;
+  canvas.height = size;
+  drawWheel(currentAngle);
+}
+
+function drawWheel(rotation) {
+  const W = canvas.width;
+  const H = canvas.height;
+  const R = W / 2 - 10;
+  const cx = W / 2;
+  const cy = H / 2;
+  ctx.clearRect(0, 0, W, H);
+  let startAngle = rotation - Math.PI / 2;
+
+  segments.forEach(seg => {
+    const sweep = (seg.ratio / 100) * Math.PI * 2;
+    // segment fill
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, R, startAngle, startAngle + sweep);
+    ctx.closePath();
+    ctx.fillStyle = seg.color;
+    ctx.fill();
+    // border
+    ctx.strokeStyle = '#1a1a2e';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // label (vertical text, radiating outward from center)
+    const mid = startAngle + sweep / 2;
+    const chars = seg.label.split('');
+    const scale = W / 680;
+    const fontSize = Math.round((seg.ratio >= 20 ? 38 : 24) * scale);
+    ctx.save();
+    ctx.fillStyle = '#1a1a2e';
+    ctx.font = `bold ${fontSize}px Helvetica Neue, Arial, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const startR = seg.ratio >= 20 ? 0.82 : 0.85;
+    chars.forEach((ch, i) => {
+      const r = R * (startR - i * 0.14);
+      const charX = cx + r * Math.cos(mid);
+      const charY = cy + r * Math.sin(mid);
+      ctx.fillText(ch, charX, charY);
+    });
+    ctx.restore();
+
+    startAngle += sweep;
+  });
+
+  // center circle
+  const centerR = Math.round(28 * (W / 680));
+  ctx.beginPath();
+  ctx.arc(cx, cy, centerR, 0, Math.PI * 2);
+  ctx.fillStyle = '#1a1a2e';
+  ctx.fill();
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+}
+
+function getResult(angle) {
+  // pointer is at top (- PI/2), normalize
+  let norm = (((-angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2));
+  let cumulative = 0;
+  for (const seg of segments) {
+    cumulative += (seg.ratio / 100) * Math.PI * 2;
+    if (norm < cumulative) return seg.label;
+  }
+  return segments[segments.length - 1].label;
+}
+
+function spin() {
+  if (spinning) return;
+  spinning = true;
+  document.getElementById('spinBtn').disabled = true;
+
+  const totalRotation = Math.PI * 2 * (10 + Math.random() * 6);
+  const duration = 6000 + Math.random() * 2000;
+  const startAngle = currentAngle;
+  const startTime = performance.now();
+
+  // stronger ease-out: very slow at the end for suspense
+  function easeOutQuint(t) { return 1 - Math.pow(1 - t, 5); }
+
+  function animate(now) {
+    const elapsed = now - startTime;
+    const t = Math.min(elapsed / duration, 1);
+    const ease = easeOutQuint(t);
+    currentAngle = startAngle + totalRotation * ease;
+    drawWheel(currentAngle);
+
+    if (t < 1) {
+      requestAnimationFrame(animate);
+    } else {
+      spinning = false;
+      document.getElementById('spinBtn').disabled = false;
+      const result = getResult(currentAngle);
+      // delay popup for suspense
+      setTimeout(() => showResult(result), 1500);
+    }
+  }
+  requestAnimationFrame(animate);
+}
+
+function showResult(label) {
+  const colors = { '円': '#ff6b6b', 'ウォン': '#4ecdc4', 'ドル': '#ffd93d' };
+  const el = document.getElementById('resultText');
+  el.textContent = label;
+  el.style.color = colors[label] || '#fff';
+  document.getElementById('resultOverlay').classList.add('show');
+}
+
+function closeResult() {
+  document.getElementById('resultOverlay').classList.remove('show');
+}
+
+resizeCanvas();
+window.addEventListener('resize', resizeCanvas);
+</script>
+
+</body>
+</html>
